@@ -56,10 +56,10 @@ h1{font-size:1.25rem;margin:0 auto 0 0;color:var(--acc)}
 .p input{width:100%;padding:3px 6px;background:transparent;color:var(--ink);font-weight:700}
 .p b{font-size:1.6rem;display:block}.p span{color:var(--mut);font-size:.85rem}
 #wbox.tap{cursor:pointer}
-#peek{color:var(--acc);font-weight:700}
 </style>
 <div id="game">
 <div id="msg" aria-live="polite">Scegli giocatori e tipo di manche, poi inizia.</div>
+<div id="clock" aria-live="off" style="text-align:center;font-size:2rem;font-weight:900;color:var(--acc);min-height:1.3em"></div>
 <div id="area">
 <div id="wbox"><canvas id="wheel" width="800" height="800"></canvas><div id="res"></div></div>
 <div id="side">
@@ -67,11 +67,12 @@ h1{font-size:1.25rem;margin:0 auto 0 0;color:var(--acc)}
 <select id="np" aria-label="Giocatori"><option>2</option><option selected>3</option><option>4</option></select>giocatori
 <select id="type" aria-label="Manche"><option value="normal">Manche classica</option><option value="slow">Comparsa lenta (buzzer)</option><option value="final">Giro finale a tempo</option></select>
 <select id="fcat" aria-label="Tema"></select>
+<select id="secs" aria-label="Timer del turno"><option value="0">Senza timer</option><option value="15">Timer 15 s</option><option value="30">Timer 30 s</option><option value="45">Timer 45 s</option><option value="60">Timer 60 s</option></select>
 <button class="main" id="new">Nuova manche</button>
 </div>
 <div class="row" id="acts"><button class="main" id="spin">Gira la ruota</button><button id="solve">Do la soluzione</button><button id="next">Passa turno</button></div>
 <div class="row hide" id="voice"><button class="main" id="mic">🎤 Rispondi a voce</button><span id="heard" aria-live="polite"></span></div>
-<div class="row hide" id="judge"><button id="yes" style="background:var(--ok)">Corretta</button><button id="no" style="background:var(--no)">Sbagliata</button><button id="see">Tieni premuto per vedere (solo conduttore)</button><span id="peek"></span></div>
+<div class="row hide" id="judge"><button id="yes" style="background:var(--ok)">Corretta</button><button id="no" style="background:var(--no)">Sbagliata</button><button id="see">⚠️ Tieni premuto: svela e annulla la manche</button></div>
 <div class="row hide" id="buzz"></div>
 <div id="keys"></div>
 <div id="players"></div>
@@ -562,15 +563,18 @@ const np=()=>+$('np').value;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
 const say=t=>{$('msg').textContent=t;sync()};
 const conns=new Set();let syncing=0;
-function sync(){if(syncing||!conns.size)return;syncing=1;setTimeout(()=>{syncing=0;const d={msg:$('msg').textContent,cat:$('cat').textContent,keys:[...$('keys').children].filter(b=>!b.disabled).map(b=>b.textContent),b:{new:!$('new').disabled,spin:st==='turn',solve:!$('solve').disabled,next:!$('next').disabled,yes:st==='solving',no:st==='solving'},buzz:st==='slow'?P.slice(0,np()).map((p,i)=>({i,n:p.n,off:locked.has(i)})):[]};conns.forEach(c=>c.send(d))},30)}
+function sync(){if(syncing||!conns.size)return;syncing=1;setTimeout(()=>{syncing=0;const d={msg:$('msg').textContent,cat:$('cat').textContent,t:$('clock').textContent,keys:[...$('keys').children].filter(b=>!b.disabled).map(b=>b.textContent),b:{new:!$('new').disabled,spin:st==='turn',solve:!$('solve').disabled,next:!$('next').disabled,yes:st==='solving',no:st==='solving'},buzz:st==='slow'?P.slice(0,np()).map((p,i)=>({i,n:p.n,off:locked.has(i)})):[]};conns.forEach(c=>c.send(d))},30)}
 function ui(){$('spin').disabled=st!=='turn';$('solve').disabled=!['turn','letter','final'].includes(st);$('next').disabled=!['turn','letter'].includes(st);$('judge').classList.toggle('hide',st!=='solving');$('voice').classList.toggle('hide',st!=='solving'||!SR);if(st!=='solving'){rec?.abort();rec=null;$('heard').textContent=''}$('wbox').classList.toggle('tap',$('tap').checked&&st==='turn');$('new').disabled=$('np').disabled=$('aud').disabled=st==='spin';document.querySelectorAll('[data-go]').forEach(b=>b.disabled=st==='spin');
 [...$('keys').children].forEach(b=>{const L=b.textContent,v=VOW.includes(L);b.classList.toggle('u',used.has(L));let ok=!used.has(L);if(st==='letter')ok&&=!v;else if(st==='turn')ok&&=v&&P[turn].r>=500;else if(st==='pick')ok&&=v?picks.v>0:picks.c>0;else ok=false;b.disabled=!ok});
 $('players').innerHTML='';P.slice(0,np()).forEach((p,i)=>{const d=document.createElement('div');d.className='p'+(i===turn&&st!=='idle'&&$('type').value!=='slow'?' on':'');d.innerHTML=`<input aria-label="Nome"><b>${p.tot}</b><span>manche: ${p.r}${p.j?' · jolly: '+p.j:''}</span>`;const n=d.firstChild;n.value=p.n;n.onchange=()=>{p.n=n.value||'Giocatore '+(i+1);ui()};$('players').append(d)});
 const bz=$('buzz');bz.classList.toggle('hide',st!=='slow');bz.innerHTML='';if(st==='slow')P.slice(0,np()).forEach((p,i)=>{const b=document.createElement('button');b.textContent=`${i+1} · ${p.n}`;b.disabled=locked.has(i);b.onclick=()=>buzz(i);bz.append(b)});
-set('game',{P,np:$('np').value});sync()}
+set('game',{P,np:$('np').value});turnClock();sync()}
 function stop(){clearInterval(timer)}
+let tt,tkey='';
+const showClock=n=>{$('clock').textContent=n?'⏱ '+n:'';$('clock').style.color=n&&n<=5?'var(--no)':'var(--acc)';sync()};
+function turnClock(){const n=+$('secs').value,on=n&&(st==='turn'||st==='letter')&&$('type').value==='normal',k=on?[n,st,turn,used.size].join():'';if(k===tkey)return;tkey=k;clearInterval(tt);if(!on)return showClock(0);let left=n;showClock(left);tt=setInterval(()=>{if(--left<=0){clearInterval(tt);tkey='';bad();showClock(0);return pass('Tempo scaduto.')}if(left<=5)beep(700,.07);showClock(left)},1000)}
 function pass(msg){const p=P[turn];turn=(turn+1)%np();st='turn';say(`${msg} Tocca a ${P[turn].n}.`);ui()}
-function start(){stop();const c=$('fcat').value;let pool=phrases.filter(p=>p.a===aud()&&($('fcat').selectedIndex===0||p.c===c));if(!pool.length)return say('Nessuna frase: aggiungine nell’editor.');let free=pool.filter(p=>!seen.has(p.t));if(!free.length){pool.forEach(p=>seen.delete(p.t));free=pool}cur=free[Math.random()*free.length|0];seen.add(cur.t);open=new Set();used=new Set();locked=new Set();P.forEach(p=>p.r=0);$('cat').textContent=cur.c;$('peek').textContent='';drawBoard();const t=$('type').value;
+function start(){stop();const c=$('fcat').value;let pool=phrases.filter(p=>p.a===aud()&&($('fcat').selectedIndex===0||p.c===c));if(!pool.length)return say('Nessuna frase: aggiungine nell’editor.');let free=pool.filter(p=>!seen.has(p.t));if(!free.length){pool.forEach(p=>seen.delete(p.t));free=pool}cur=free[Math.random()*free.length|0];seen.add(cur.t);open=new Set();used=new Set();locked=new Set();P.forEach(p=>p.r=0);$('cat').textContent=cur.c;drawBoard();const t=$('type').value;
 if(t==='slow'){st='slow';say('Le lettere compaiono piano. Prenotatevi con i tasti 1, 2, 3, 4.');ui();reveal()}
 else if(t==='final'){st='spin';say(`Giro finale di ${P[turn].n}: la ruota decide il premio.`);ui();finalSpin()}
 else{st='turn';say(`Tocca a ${P[turn].n}: gira la ruota (una vocale costa 500).`);ui()}}
@@ -605,16 +609,19 @@ $('tv').onclick=e=>{e.target.blur();tv(true)};$('exit').onclick=()=>tv(false);
 $('tvnew').onclick=e=>{e.target.blur();if(!$('new').disabled)start()};
 addEventListener('keydown',e=>{if(e.key==='Escape')tv(false)});
 $('solve').onclick=()=>{if(!['turn','letter','final'].includes(st))return;if(st==='final')stop();st='solving';say(`${P[turn].n}, di’ la frase ad alta voce.`);ui()};
+function heardPhone(alt){if(st!=='solving'||!Array.isArray(alt)||!alt.length)return;if(alt.some(a=>key(String(a))===key(cur.t)))return result(true);say(`Ho sentito: «${alt[0]}». Se avete detto giusto, premete «Corretta».`);beep(300,.3)}
 $('mic').onclick=()=>{if(st!=='solving')return;rec?.abort();const r=rec=new SR();r.lang='it-IT';r.maxAlternatives=5;r.interimResults=false;
 r.onresult=e=>{if(rec!==r||st!=='solving')return;const alt=[...e.results[0]].map(a=>a.transcript);if(alt.some(a=>key(a)===key(cur.t)))return result(true);$('heard').textContent=`Ho sentito: «${alt[0]}». Se avete detto giusto, premete «Corretta».`;beep(300,.3)};
 r.onerror=e=>{if(rec===r&&e.error!=='aborted')$('heard').textContent=/not-allowed|service|capture/.test(e.error)?'Microfono non disponibile qui: giudicate con i pulsanti.':'Non ho sentito bene: riprova o usa i pulsanti.'};
 $('heard').textContent='Ti ascolto…';try{r.start()}catch(e){$('heard').textContent='Microfono non disponibile: usate i pulsanti.'}};
 $('wbox').onclick=()=>{if($('tap').checked)$('spin').click()};
+$('secs').value=get('secs','30');$('secs').onchange=()=>{set('secs',$('secs').value);ui()};
 $('tap').checked=get('tap',true);$('tap').onchange=()=>{set('tap',$('tap').checked);ui()};
 $('next').onclick=()=>pass('Turno passato.');
 $('yes').onclick=()=>result(true);$('no').onclick=()=>result(false);
-$('see').onpointerdown=()=>$('peek').textContent=cur.t;
-$('see').onpointerup=$('see').onpointerleave=()=>$('peek').textContent='';
+function forfeit(){if(!cur||st==='idle'||st==='spin')return;stop();st='idle';P.forEach(p=>p.r=0);open=new Set(ABC);drawBoard([...ABC]);bad();say(`Anti-baro: soluzione svelata, manche annullata! La frase era: ${cur.t}`);ui()}
+function holdFor(el,fn){let w;el.onpointerdown=()=>{clearTimeout(w);w=setTimeout(fn,1000)};el.onpointerup=el.onpointerleave=el.onpointercancel=()=>clearTimeout(w);el.oncontextmenu=e=>e.preventDefault()}
+holdFor($('see'),forfeit);
 $('new').onclick=start;
 $('reset').onclick=()=>{P.forEach(p=>p.tot=p.r=p.j=0);ui()};
 $('np').onchange=$('type').onchange=()=>{stop();st='idle';turn=0;say('Premi «Nuova manche».');ui()};
@@ -630,7 +637,7 @@ $('dgo').onclick=()=>{dstop();stop();st='idle';const list=parsePh(DEF_PH).filter
 $('dok').onclick=()=>{if(key($('dans').value)!==key(cur.t)){bad();$('dmsg').textContent='Non ancora, riprova.';return}const s=(Date.now()-dt0)/1000,b=get('best',{});dstop();win();b[day()+aud()]=Math.min(s,b[day()+aud()]??1e9);set('best',b);open=new Set(ABC);drawBoard([...ABC]);$('dmsg').textContent=`Risolta in ${s.toFixed(1)} secondi!`;best()};
 $('dans').onkeydown=e=>{if(e.key==='Enter')$('dok').click()};
 // navigazione ed editor
-function go(v){stop();dstop();st='idle';cur=null;open=new Set();['game','daily','edit'].forEach(x=>$(x).classList.toggle('hide',x!==v));$('play').classList.toggle('hide',v==='edit');$('cat').textContent=v==='game'?'Premi «Nuova manche»':v==='daily'?'Sfida del giorno':'';drawBoard();if(v==='edit'){$('eph').value=phText;$('ewh').value=whText;$('emsg').textContent=''}if(v==='daily')best();if(v==='game'){say('Premi «Nuova manche».');ui()}}
+function go(v){stop();clearInterval(tt);tkey='';$('clock').textContent='';dstop();st='idle';cur=null;open=new Set();['game','daily','edit'].forEach(x=>$(x).classList.toggle('hide',x!==v));$('play').classList.toggle('hide',v==='edit');$('cat').textContent=v==='game'?'Premi «Nuova manche»':v==='daily'?'Sfida del giorno':'';drawBoard();if(v==='edit'){$('eph').value=phText;$('ewh').value=whText;$('emsg').textContent=''}if(v==='daily')best();if(v==='game'){say('Premi «Nuova manche».');ui()}}
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 $('save').onclick=()=>{const ph=parsePh($('eph').value),badP=ph.filter(p=>!p.t||!layout(p.t)),w=parseWh($('ewh').value);if(!ph.length||badP.length)return $('emsg').textContent='Frase da correggere: '+(badP[0]?.t||badP[0]?.c||'nessuna frase');if(w.length<4||w.includes(null)||!w.some(s=>s&&s.k==='n'))return $('emsg').textContent='Controlla gli spicchi (almeno 4, con un numero).';phText=$('eph').value;whText=$('ewh').value;set('ph3',phText);set('wh',whText);load();$('emsg').textContent='Salvato.'};
 $('def').onclick=()=>{$('eph').value=DEF_PH;$('ewh').value=DEF_WH;$('emsg').textContent='Premi Salva per confermare.'};
@@ -647,7 +654,7 @@ const MQ='mqtt/5.10.1/mqtt.min.js',BROKER='wss://broker.emqx.io:8084/mqtt';
 let host=null;
 const online=()=>/^https?:$/.test(location.protocol)&&!/claude|anthropic/i.test(location.hostname);
 $('qrx').onclick=()=>$('qr').classList.add('hide');
-function command(m){if(m.c==='spin')spin(Math.max(0,Math.min(1,+m.p||0)));else if(m.c==='key')letter(m.L);else if(m.c==='buzz')buzz(m.i);else if(m.c==='peek')host.put({peek:cur?cur.t:'',to:m.id});else if(['new','solve','next','yes','no'].includes(m.c)&&!$(m.c).disabled&&(!['yes','no'].includes(m.c)||st==='solving'))$(m.c).click()}
+function command(m){if(m.c==='voice')heardPhone(m.alt);else if(m.c==='spin')spin(Math.max(0,Math.min(1,+m.p||0)));else if(m.c==='key')letter(m.L);else if(m.c==='buzz')buzz(m.i);else if(m.c==='peek')forfeit();else if(['new','solve','next','yes','no'].includes(m.c)&&!$(m.c).disabled&&(!['yes','no'].includes(m.c)||st==='solving'))$(m.c).click()}
 $('phone').onclick=async()=>{$('qr').classList.remove('hide');if(!online()){$('qrmsg').textContent='Il telecomando funziona quando il gioco è caricato online, per esempio su GitHub Pages.';return}if(host)return;$('qrmsg').textContent='Preparo il collegamento…';host={};
 try{await lib(MQ);await lib('qrcodejs/1.0.0/qrcode.min.js')}catch(e){host=null;$('qrmsg').textContent='Collegamento non riuscito: controlla internet.';return}
 const code=Math.random().toString(36).slice(2,10).toUpperCase(),top='giostra/'+code+'/',phones=new Set();
@@ -660,7 +667,7 @@ cl.on('error',()=>$('qrmsg').textContent='Server non raggiungibile: controlla in
 cl.on('offline',()=>$('qrmsg').textContent='Connessione persa, riprovo…');
 cl.on('message',(t,msg)=>{let m;try{m=JSON.parse(msg)}catch(e){return}if(!m)return;if(m.c==='hello'){phones.add(m.id);conns.add(link);document.body.classList.add('remote');info();sync()}else command(m)})};
 // pagina sul telefono
-async function remote(code){for(const e of document.body.children)if(e.tagName!=='STYLE')e.style.display='none';document.body.insertAdjacentHTML('beforeend','<div id="pad"><p id="pst">Mi collego…</p><h3 id="pcat"></h3><p id="pmsg"></p><button id="pspin" class="main" disabled>Tieni premuto e lascia per girare</button><div id="pbar"><i></i></div><div id="pbuzz"></div><div id="pkeys"></div><div id="pbtn"></div><button id="psee">Tieni premuto: soluzione (conduttore)</button><p id="ppeek"></p></div>');
+async function remote(code){for(const e of document.body.children)if(e.tagName!=='STYLE')e.style.display='none';document.body.insertAdjacentHTML('beforeend','<div id="pad"><p id="pst">Mi collego…</p><h3 id="pcat"></h3><h2 id="pclock"></h2><p id="pmsg"></p><button id="pspin" class="main" disabled>Tieni premuto e lascia per girare</button><div id="pbar"><i></i></div><div id="pbuzz"></div><div id="pkeys"></div><div id="pbtn"></div><button id="pmic" class="main" disabled>🎤 Rispondi a voce</button><p id="pvoice"></p><button id="psee">⚠️ Tieni premuto: svela e annulla la manche</button></div>');
 let cl,ok=false,h=0,r;const id=Math.random().toString(36).slice(2),top='giostra/'+code+'/';const send=m=>ok&&cl.publish(top+'cmd',JSON.stringify({...m,id}));const btns={};
 for(const [k,t] of [['new','Nuova manche'],['solve','Do la soluzione'],['next','Passa turno'],['yes','Corretta'],['no','Sbagliata']]){const b=btns[k]=document.createElement('button');b.textContent=t;b.disabled=true;b.onclick=()=>send({c:k});$('pbtn').append(b)}
 for(const L of ABC){const b=document.createElement('button');b.textContent=L;b.disabled=true;b.onclick=()=>send({c:'key',L});$('pkeys').append(b)}
@@ -668,15 +675,20 @@ const sp=$('pspin'),bar=$('pbar').firstChild,stopC=()=>{h=0;cancelAnimationFrame
 sp.onpointerdown=e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);h=performance.now();(function f(){if(!h)return;bar.style.width=Math.min(100,(performance.now()-h)/20)+'%';r=requestAnimationFrame(f)})()};
 sp.onpointerup=()=>{if(!h)return;const p=Math.min(1,(performance.now()-h)/2000);stopC();send({c:'spin',p});navigator.vibrate?.(60)};
 sp.onpointercancel=stopC;sp.oncontextmenu=e=>e.preventDefault();
-$('psee').onpointerdown=()=>send({c:'peek'});$('psee').onpointerup=$('psee').onpointerleave=$('psee').onpointercancel=()=>setTimeout(()=>$('ppeek').textContent='',200);
+holdFor($('psee'),()=>send({c:'peek'}));
 const lost=t=>$('pst').textContent=t;
+let canSolve=false,rc;
+$('pmic').onclick=()=>{if(!SR){$('pvoice').textContent='Questo browser non riconosce la voce: apri il link in Chrome (Android) o Safari (iPhone).';return}rc?.abort();rc=new SR();rc.lang='it-IT';rc.maxAlternatives=5;rc.interimResults=false;
+rc.onresult=e=>{const alt=[...e.results[0]].map(a=>a.transcript);$('pvoice').textContent=`Hai detto: «${alt[0]}»`;send({c:'voice',alt})};
+rc.onerror=e=>{if(e.error!=='aborted')$('pvoice').textContent=/not-allowed|service|capture/.test(e.error)?'Microfono bloccato: consentilo nelle impostazioni del browser.':'Non ho sentito: riprova.'};
+if(canSolve)send({c:'solve'});$('pvoice').textContent='Ti ascolto…';try{rc.start()}catch(e){$('pvoice').textContent='Microfono non disponibile.'}};
 try{await lib(MQ)}catch(e){return lost('Controlla internet e ricarica la pagina.')}
 cl=mqtt.connect(BROKER);
 let got=false,hello;
 cl.on('connect',()=>cl.subscribe(top+'stato',()=>{ok=true;lost('Cerco la partita…');clearInterval(hello);hello=setInterval(()=>{if(!got)send({c:'hello'})},2000);got=false;send({c:'hello'})}));
 cl.on('offline',()=>{ok=false;lost('Connessione persa, riprovo…')});
 cl.on('error',()=>lost('Server non raggiungibile: controlla internet.'));
-cl.on('message',(t,msg)=>{const d=JSON.parse(msg);if('peek'in d){if(d.to===id)$('ppeek').textContent=d.peek;return}got=true;lost('Collegato');$('pmsg').textContent=d.msg;$('pcat').textContent=d.cat;sp.disabled=!d.b.spin;for(const k in btns)btns[k].disabled=!d.b[k];for(const b of $('pkeys').children)b.disabled=!d.keys.includes(b.textContent);$('pbuzz').innerHTML='';for(const z of d.buzz){const b=document.createElement('button');b.textContent='🔔 '+z.n;b.disabled=z.off;b.onclick=()=>send({c:'buzz',i:z.i});$('pbuzz').append(b)}})}
+cl.on('message',(t,msg)=>{const d=JSON.parse(msg);got=true;lost('Collegato');$('pmsg').textContent=d.msg;$('pclock').textContent=d.t||'';canSolve=d.b.solve;$('pmic').disabled=!(d.b.solve||d.b.yes);$('pcat').textContent=d.cat;sp.disabled=!d.b.spin;for(const k in btns)btns[k].disabled=!d.b[k];for(const b of $('pkeys').children)b.disabled=!d.keys.includes(b.textContent);$('pbuzz').innerHTML='';for(const z of d.buzz){const b=document.createElement('button');b.textContent='🔔 '+z.n;b.disabled=z.off;b.onclick=()=>send({c:'buzz',i:z.i});$('pbuzz').append(b)}})}
 if(location.hash.startsWith('#tel='))remote(location.hash.slice(5));
 </script>
 </body>
