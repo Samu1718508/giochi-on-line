@@ -643,21 +643,25 @@ load();drawBoard();ui();
 // telefono
 const LIB='https://cdnjs.cloudflare.com/ajax/libs/';
 const lib=u=>new Promise((ok,ko)=>{const t=document.createElement('script');t.src=LIB+u;t.onload=ok;t.onerror=ko;document.head.append(t)});
-const PEER='peerjs/1.5.4/peerjs.min.js';
+const MQ='mqtt/5.10.1/mqtt.min.js',BROKER='wss://broker.emqx.io:8084/mqtt';
 let host=null;
 const online=()=>/^https?:$/.test(location.protocol)&&!/claude|anthropic/i.test(location.hostname);
 $('qrx').onclick=()=>$('qr').classList.add('hide');
-$('phone').onclick=async()=>{$('qr').classList.remove('hide');if(!online()){$('qrmsg').textContent='Il telecomando funziona quando il gioco è caricato online, per esempio su GitHub Pages.';return}if(host)return;$('qrmsg').textContent='Preparo il collegamento…';
-try{await lib(PEER);await lib('qrcodejs/1.0.0/qrcode.min.js')}catch(e){$('qrmsg').textContent='Collegamento non riuscito: controlla internet.';return}
-const code=Math.random().toString(36).slice(2,8).toUpperCase();host=new Peer('giostra-'+code);
-host.on('open',()=>{const u=location.href.split('#')[0]+'#tel='+code;$('qrimg').innerHTML='';new QRCode($('qrimg'),{text:u,width:240,height:240});$('qrmsg').textContent='Inquadra il codice con la fotocamera. '+u});
-host.on('error',()=>{$('qrmsg').textContent='Collegamento non riuscito. Chiudi e riprova.';host.destroy();host=null});
-host.on('connection',c=>{c.on('open',()=>{conns.add(c);document.body.classList.add('remote');$('qr').classList.add('hide');sync()});
-c.on('close',()=>{conns.delete(c);if(!conns.size)document.body.classList.remove('remote')});
-c.on('data',m=>{if(!m)return;if(m.c==='spin')spin(Math.max(0,Math.min(1,+m.p||0)));else if(m.c==='key')letter(m.L);else if(m.c==='buzz')buzz(m.i);else if(m.c==='peek')c.send({peek:cur?cur.t:''});else if(['new','solve','next','yes','no'].includes(m.c)&&!$(m.c).disabled&&(!['yes','no'].includes(m.c)||st==='solving'))$(m.c).click()})})};
+function command(m){if(m.c==='spin')spin(Math.max(0,Math.min(1,+m.p||0)));else if(m.c==='key')letter(m.L);else if(m.c==='buzz')buzz(m.i);else if(m.c==='peek')host.put({peek:cur?cur.t:'',to:m.id});else if(['new','solve','next','yes','no'].includes(m.c)&&!$(m.c).disabled&&(!['yes','no'].includes(m.c)||st==='solving'))$(m.c).click()}
+$('phone').onclick=async()=>{$('qr').classList.remove('hide');if(!online()){$('qrmsg').textContent='Il telecomando funziona quando il gioco è caricato online, per esempio su GitHub Pages.';return}if(host)return;$('qrmsg').textContent='Preparo il collegamento…';host={};
+try{await lib(MQ);await lib('qrcodejs/1.0.0/qrcode.min.js')}catch(e){host=null;$('qrmsg').textContent='Collegamento non riuscito: controlla internet.';return}
+const code=Math.random().toString(36).slice(2,10).toUpperCase(),top='giostra/'+code+'/',phones=new Set();
+const u=location.href.split('#')[0]+'#tel='+code;$('qrimg').innerHTML='';new QRCode($('qrimg'),{text:u,width:240,height:240});
+const cl=mqtt.connect(BROKER);host.put=d=>cl.publish(top+'stato',JSON.stringify(d));const link={send:host.put};
+const info=()=>$('qrmsg').textContent=`Telefoni collegati: ${phones.size}. Inquadrate tutti questo codice, poi premete «Chiudi».`;
+$('qrmsg').textContent='Mi collego al server…';
+cl.on('connect',()=>cl.subscribe(top+'cmd',info));
+cl.on('error',()=>$('qrmsg').textContent='Server non raggiungibile: controlla internet.');
+cl.on('offline',()=>$('qrmsg').textContent='Connessione persa, riprovo…');
+cl.on('message',(t,msg)=>{let m;try{m=JSON.parse(msg)}catch(e){return}if(!m)return;if(m.c==='hello'){phones.add(m.id);conns.add(link);document.body.classList.add('remote');info();sync()}else command(m)})};
 // pagina sul telefono
 async function remote(code){for(const e of document.body.children)if(e.tagName!=='STYLE')e.style.display='none';document.body.insertAdjacentHTML('beforeend','<div id="pad"><p id="pst">Mi collego…</p><h3 id="pcat"></h3><p id="pmsg"></p><button id="pspin" class="main" disabled>Tieni premuto e lascia per girare</button><div id="pbar"><i></i></div><div id="pbuzz"></div><div id="pkeys"></div><div id="pbtn"></div><button id="psee">Tieni premuto: soluzione (conduttore)</button><p id="ppeek"></p></div>');
-let c,h=0,r;const send=m=>c?.open&&c.send(m);const btns={};
+let cl,ok=false,h=0,r;const id=Math.random().toString(36).slice(2),top='giostra/'+code+'/';const send=m=>ok&&cl.publish(top+'cmd',JSON.stringify({...m,id}));const btns={};
 for(const [k,t] of [['new','Nuova manche'],['solve','Do la soluzione'],['next','Passa turno'],['yes','Corretta'],['no','Sbagliata']]){const b=btns[k]=document.createElement('button');b.textContent=t;b.disabled=true;b.onclick=()=>send({c:k});$('pbtn').append(b)}
 for(const L of ABC){const b=document.createElement('button');b.textContent=L;b.disabled=true;b.onclick=()=>send({c:'key',L});$('pkeys').append(b)}
 const sp=$('pspin'),bar=$('pbar').firstChild,stopC=()=>{h=0;cancelAnimationFrame(r);bar.style.width=0};
@@ -665,10 +669,14 @@ sp.onpointerdown=e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);h=perf
 sp.onpointerup=()=>{if(!h)return;const p=Math.min(1,(performance.now()-h)/2000);stopC();send({c:'spin',p});navigator.vibrate?.(60)};
 sp.onpointercancel=stopC;sp.oncontextmenu=e=>e.preventDefault();
 $('psee').onpointerdown=()=>send({c:'peek'});$('psee').onpointerup=$('psee').onpointerleave=$('psee').onpointercancel=()=>setTimeout(()=>$('ppeek').textContent='',200);
-const lost=()=>$('pst').textContent='Collegamento perso: ricarica la pagina o inquadra di nuovo il codice.';
-try{await lib(PEER)}catch(e){return lost()}
-const me=new Peer();me.on('error',lost);me.on('open',()=>{c=me.connect('giostra-'+code);c.on('open',()=>$('pst').textContent='Collegato');c.on('close',lost);
-c.on('data',d=>{if('peek'in d){$('ppeek').textContent=d.peek;return}$('pmsg').textContent=d.msg;$('pcat').textContent=d.cat;sp.disabled=!d.b.spin;for(const k in btns)btns[k].disabled=!d.b[k];for(const b of $('pkeys').children)b.disabled=!d.keys.includes(b.textContent);$('pbuzz').innerHTML='';for(const z of d.buzz){const b=document.createElement('button');b.textContent='🔔 '+z.n;b.disabled=z.off;b.onclick=()=>send({c:'buzz',i:z.i});$('pbuzz').append(b)}})})}
+const lost=t=>$('pst').textContent=t;
+try{await lib(MQ)}catch(e){return lost('Controlla internet e ricarica la pagina.')}
+cl=mqtt.connect(BROKER);
+let got=false,hello;
+cl.on('connect',()=>cl.subscribe(top+'stato',()=>{ok=true;lost('Cerco la partita…');clearInterval(hello);hello=setInterval(()=>{if(!got)send({c:'hello'})},2000);got=false;send({c:'hello'})}));
+cl.on('offline',()=>{ok=false;lost('Connessione persa, riprovo…')});
+cl.on('error',()=>lost('Server non raggiungibile: controlla internet.'));
+cl.on('message',(t,msg)=>{const d=JSON.parse(msg);if('peek'in d){if(d.to===id)$('ppeek').textContent=d.peek;return}got=true;lost('Collegato');$('pmsg').textContent=d.msg;$('pcat').textContent=d.cat;sp.disabled=!d.b.spin;for(const k in btns)btns[k].disabled=!d.b[k];for(const b of $('pkeys').children)b.disabled=!d.keys.includes(b.textContent);$('pbuzz').innerHTML='';for(const z of d.buzz){const b=document.createElement('button');b.textContent='🔔 '+z.n;b.disabled=z.off;b.onclick=()=>send({c:'buzz',i:z.i});$('pbuzz').append(b)}})}
 if(location.hash.startsWith('#tel='))remote(location.hash.slice(5));
 </script>
 </body>
