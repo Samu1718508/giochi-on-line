@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>La Giostra delle Frasi</title>
+<meta name="claude:search" content="Gioco in italiano con ruota e tabellone di frasi da indovinare, per PC, per feste e serate tra amici. Punteggi, manche a comparsa lenta, giro finale a tempo, sfida del giorno ed editor di frasi e spicchi. Ha una modalità TV e lo smartphone come telecomando. Simile ai giochi televisivi della ruota.">
+<style>
+:root{--bg:#10163a;--panel:#1b2458;--ink:#f4f6ff;--mut:#a9b2e0;--acc:#ffc93c;--ok:#35c48b;--no:#ff5d6c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,sans-serif;padding:10px 14px}
+button,select,input,textarea{font:inherit;border-radius:8px;border:0;padding:8px 12px}
+button{background:#33408a;color:var(--ink);cursor:pointer;font-weight:600}
+button:hover:not(:disabled){filter:brightness(1.2)}
+button:disabled{opacity:.3;cursor:default}
+button.main{background:var(--acc);color:#241a00}
+input,textarea,select{background:#fff;color:#111}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+h1{font-size:1.25rem;margin:0 auto 0 0;color:var(--acc)}
+#cat{text-align:center;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:4px}
+#board{--c:min(5.6vw,7.2vh);display:grid;grid-template-columns:repeat(14,var(--c));grid-auto-rows:calc(var(--c)*1.2);gap:4px;justify-content:center;background:#080c26;padding:10px;border-radius:14px;width:max-content;max-width:100%;margin:0 auto}
+.t{border-radius:4px;background:#1c6b5a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--c)*.66);color:#111}
+.t.l{background:#dfe4ff}.t.o{background:#fff;animation:flip .45s}
+@keyframes flip{from{transform:rotateY(90deg);background:var(--acc)}}
+</style>
+<header>
+<h1>La Giostra delle Frasi</h1>
+<button data-go="game">Partita</button><button data-go="daily">Sfida del giorno</button><button data-go="edit">Frasi e spicchi</button>
+<select id="aud" aria-label="Pubblico"><option>Bambini</option><option>Adulti</option></select><button id="tv">Modalità TV</button><button id="phone">Telefono</button><button id="snd">Suoni: sì</button><button id="fs">Schermo intero</button>
+</header>
+<div id="play">
+<div id="cat">Premi «Nuova manche»</div>
+<div id="board"></div>
+</div>
+<style>
+#msg{text-align:center;min-height:2.7em;font-size:1.15rem;font-weight:600;margin:6px}
+#area{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+#wbox{position:relative;width:min(40vh,90vw);height:min(40vh,90vw)}
+#wheel{width:100%;height:100%;display:block}
+#wbox:after{content:"";position:absolute;top:-4px;left:calc(50% - 12px);border:12px solid transparent;border-top:26px solid #fff;filter:drop-shadow(0 2px 2px #000)}
+#side{width:min(640px,100%)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
+#keys{display:grid;grid-template-columns:repeat(13,1fr);gap:4px;margin-bottom:8px}
+#keys button{padding:7px 0}
+#keys button.v{background:#6a3fa0}
+#keys button.u{background:#000;color:#667}
+#players{display:flex;gap:8px;flex-wrap:wrap}
+.p{flex:1;min-width:120px;background:var(--panel);border-radius:10px;padding:8px;border:3px solid transparent}
+.p.on{border-color:var(--acc)}
+.p input{width:100%;padding:3px 6px;background:transparent;color:var(--ink);font-weight:700}
+.p b{font-size:1.6rem;display:block}.p span{color:var(--mut);font-size:.85rem}
+#wbox.tap{cursor:pointer}
+#peek{color:var(--acc);font-weight:700}
+</style>
+<div id="game">
+<div id="msg" aria-live="polite">Scegli giocatori e tipo di manche, poi inizia.</div>
+<div id="area">
+<div id="wbox"><canvas id="wheel" width="800" height="800"></canvas><div id="res"></div></div>
+<div id="side">
+<div class="row">
+<select id="np" aria-label="Giocatori"><option>2</option><option selected>3</option><option>4</option></select>giocatori
+<select id="type" aria-label="Manche"><option value="normal">Manche classica</option><option value="slow">Comparsa lenta (buzzer)</option><option value="final">Giro finale a tempo</option></select>
+<select id="fcat" aria-label="Tema"></select>
+<button class="main" id="new">Nuova manche</button>
+</div>
+<div class="row" id="acts"><button class="main" id="spin">Gira la ruota</button><button id="solve">Do la soluzione</button><button id="next">Passa turno</button></div>
+<div class="row hide" id="voice"><button class="main" id="mic">🎤 Rispondi a voce</button><span id="heard" aria-live="polite"></span></div>
+<div class="row hide" id="judge"><button id="yes" style="background:var(--ok)">Corretta</button><button id="no" style="background:var(--no)">Sbagliata</button><button id="see">Tieni premuto per vedere (solo conduttore)</button><span id="peek"></span></div>
+<div class="row hide" id="buzz"></div>
+<div id="keys"></div>
+<div id="players"></div>
+<div class="row" style="margin-top:8px"><label><input type="checkbox" id="tap"> Gira toccando la ruota</label><button id="reset">Azzera punteggi</button><span style="color:var(--mut)">Lettere anche da tastiera · Spazio per girare</span></div>
+</div>
+</div>
+</div>
+<div id="daily" class="hide" style="text-align:center">
+<p id="dmsg">Una frase uguale per tutta la giornata: le lettere compaiono da sole, scrivi la soluzione prima possibile.</p>
+<div class="row" style="justify-content:center"><button class="main" id="dgo">Inizia</button><input id="dans" size="36" placeholder="Scrivi la frase" aria-label="Soluzione" disabled><button id="dok" disabled>Conferma</button></div>
+<h2 id="dt">0,0 s</h2><p id="dbest"></p>
+</div>
+<div id="edit" class="hide" style="max-width:900px;margin:auto">
+<h2>Frasi</h2><p>Una per riga: <b>Bambini o Adulti | Tema | Frase</b>. Massimo 4 righe da 14 caselle. Restano salvate solo in questo browser.</p>
+<textarea id="eph" rows="12" style="width:100%"></textarea>
+<h2>Spicchi della ruota</h2><p>Uno per riga: un numero, PASSA, BANCAROTTA, JOLLY oppure PENITENZA: testo. Almeno 4.</p>
+<textarea id="ewh" rows="10" style="width:100%"></textarea>
+<div class="row"><button class="main" id="save">Salva</button><button id="def">Ripristina originali</button><span id="emsg"></span></div>
+</div>
+<style>
+#res{display:none}
+#power{position:fixed;left:10%;right:10%;bottom:4vh;height:34px;background:#000a;border:3px solid #fff;border-radius:20px;overflow:hidden;z-index:30}
+#power i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--acc),var(--no));background-size:80vw 100%}
+#tvbar{position:fixed;right:10px;top:8px;display:none;gap:6px;z-index:25}
+.show header,.show #keys,.show #side>.row:not(#acts,#judge,#voice){display:none}
+.show #tvbar{display:flex}
+.show.remote #acts,.show.remote #judge{display:none}
+.show #board{--c:min(6.6vw,9.5vh);margin-top:6px}
+.show #cat{font-size:1.5rem;margin-top:36px}
+.show #msg{font-size:1.6rem}
+.show #side{width:min(1000px,100%)}
+.show #side .row{justify-content:center}
+.show #wbox{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.2);opacity:0;pointer-events:none;width:84vmin;height:84vmin;z-index:20;transition:.45s}
+.show #wbox.zoom{transform:translate(-50%,-50%) scale(1);opacity:1;filter:drop-shadow(0 0 100vmax #000) drop-shadow(0 0 60px #000)}
+.show #wbox #res{display:block;position:absolute;left:0;right:0;top:44%;text-align:center;font-size:7vmin;font-weight:900;color:#fff;text-shadow:0 0 8px #000,0 3px 6px #000}
+#qr{position:fixed;inset:0;background:#000d;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}
+#qrimg{background:#fff;padding:14px}
+#pad{max-width:520px;margin:auto;text-align:center;user-select:none;-webkit-user-select:none}
+#pad button{margin:3px;min-width:44px}
+#pspin{width:100%;height:130px;font-size:1.6rem;touch-action:none;-webkit-touch-callout:none}
+#pbar{height:20px;background:#000;border-radius:10px;overflow:hidden;margin:8px 0}
+#pbar i{display:block;height:100%;width:0;background:var(--acc)}
+</style>
+<div id="power" class="hide"><i></i></div>
+<div id="tvbar"><button id="tvnew">Nuova manche</button><button id="exit">Comandi</button></div>
+<div id="qr" class="hide"><h2>Usa il telefono come telecomando</h2><div id="qrimg"></div><p id="qrmsg"></p><button id="qrx">Chiudi</button></div>
+<script>
+const $=i=>document.getElementById(i);
+const DEF_PH=`Bambini|Pokémon|Pikachu lancia un fulmine
+Bambini|Pokémon|Il viaggio di Ash e Pikachu
+Bambini|Pokémon|Charmander ha la coda di fuoco
+Bambini|Pokémon|Squirtle spruzza tanta acqua
+Bambini|Pokémon|Bulbasaur porta un seme sul dorso
+Bambini|Pokémon|Jigglypuff canta e tutti dormono
+Bambini|Pokémon|Snorlax blocca la strada dormendo
+Bambini|Pokémon|Meowth del Team Rocket
+Bambini|Pokémon|Il laboratorio del professor Oak
+Bambini|Pokémon|Magikarp si evolve in Gyarados
+Bambini|Pokémon|Psyduck ha sempre mal di testa
+Bambini|Pokémon|Scelgo te Pikachu
+Bambini|Pokémon|Lancia la Poké Ball
+Bambini|Pokémon|Le tante evoluzioni di Eevee
+Bambini|Pokémon|Acchiappali tutti
+Bambini|Pokémon|La medaglia della palestra
+Bambini|Pokémon|Charizard vola sputando fuoco
+Bambini|Pokémon|Gengar si nasconde nell'ombra
+Bambini|Pokémon|Lucario e la forza dell'aura
+Bambini|Pokémon|Mewtwo il Pokémon leggendario
+Bambini|Pokémon|Il Pokédex di Ash
+Bambini|Pokémon|Una squadra di sei Pokémon
+Bambini|Cartoni animati|Topolino e la sua amica Minni
+Bambini|Cartoni animati|Paperino e i tre nipotini
+Bambini|Cartoni animati|Peppa Pig salta nelle pozzanghere
+Bambini|Cartoni animati|Masha combina guai a Orso
+Bambini|Cartoni animati|SpongeBob vive in un ananas
+Bambini|Cartoni animati|Il naso lungo di Pinocchio
+Bambini|Cartoni animati|Elsa crea un castello di ghiaccio
+Bambini|Cartoni animati|Il piccolo Simba diventa re
+Bambini|Cartoni animati|Alla ricerca del pesciolino Nemo
+Bambini|Cartoni animati|Shrek vive nella sua palude
+Bambini|Cartoni animati|Tom insegue sempre Jerry
+Bambini|Cartoni animati|Doraemon e il suo gattopone
+Bambini|Cartoni animati|I Puffi sono piccoli e blu
+Bambini|Cartoni animati|Scooby Doo risolve il mistero
+Bambini|Cartoni animati|La lampada magica di Aladdin
+Bambini|Cartoni animati|Cenerentola perde la scarpetta
+Bambini|Cartoni animati|Biancaneve e i sette nani
+Bambini|Cartoni animati|I cuccioli della Paw Patrol
+Bambini|Cartoni animati|Heidi vive sulle montagne
+Bambini|Cartoni animati|Woody e Buzz amici per sempre
+Bambini|Cartoni animati|Le fate Winx aprono le ali
+Bambini|Cartoni animati|Il tappeto volante
+Bambini|Cultura di base|Roma è la capitale d'Italia
+Bambini|Cultura di base|La Terra gira intorno al Sole
+Bambini|Cultura di base|La settimana ha sette giorni
+Bambini|Cultura di base|L'arcobaleno ha sette colori
+Bambini|Cultura di base|Il Po è il fiume più lungo d'Italia
+Bambini|Cultura di base|Le api producono il miele
+Bambini|Cultura di base|La balena è un mammifero
+Bambini|Cultura di base|Il ghiaccio è acqua congelata
+Bambini|Cultura di base|La giraffa ha il collo lungo
+Bambini|Cultura di base|L'anno ha dodici mesi
+Bambini|Cultura di base|Il Sole sorge a est
+Bambini|Cultura di base|Il Vesuvio è un vulcano
+Bambini|Cultura di base|La Sicilia è un'isola
+Bambini|Cultura di base|Il bruco diventa farfalla
+Bambini|Cultura di base|Le piante hanno bisogno di luce
+Bambini|Cultura di base|Il triangolo ha tre lati
+Bambini|Cultura di base|La Luna gira intorno alla Terra
+Bambini|Cultura di base|La torre pendente di Pisa
+Bambini|Cultura di base|Il cuore pompa il sangue
+Bambini|Cultura di base|In autunno cadono le foglie
+Bambini|Cultura di base|Il leone è il re della savana
+Bambini|Cultura di base|Venezia è piena di canali
+Adulti|Cultura generale|La Gioconda è esposta al Louvre
+Adulti|Cultura generale|Dante scrisse la Divina Commedia
+Adulti|Cultura generale|Colombo arrivò in America
+Adulti|Cultura generale|Il Monte Bianco tra le nuvole
+Adulti|Cultura generale|La Cappella Sistina di Michelangelo
+Adulti|Cultura generale|Galileo puntò il cannocchiale
+Adulti|Cultura generale|Il Colosseo simbolo di Roma
+Adulti|Cultura generale|La grande muraglia cinese
+Adulti|Cultura generale|Le piramidi d'Egitto
+Adulti|Cultura generale|La torre Eiffel a Parigi
+Adulti|Cultura generale|Marconi inventò la radio
+Adulti|Cultura generale|Il Nilo attraversa il deserto
+Adulti|Film e serie|Il sequel non è mai come il primo
+Adulti|Film e serie|Titoli di coda e fazzoletti
+Adulti|Film e serie|La maratona sul divano
+Adulti|Film e serie|Chi è l'assassino
+Adulti|Film e serie|Niente anticipazioni per favore
+Adulti|Famiglia|Chi porta fuori la spazzatura
+Adulti|Famiglia|La riunione di condominio
+Adulti|Famiglia|I parenti arrivano senza avvisare
+Adulti|Famiglia|Il regalo riciclato a Natale
+Adulti|Cucina|La carbonara non vuole la panna
+Adulti|Cucina|Il tiramisù della mamma
+Adulti|Cucina|Un brindisi al nuovo anno
+Adulti|Cucina|Cotechino e lenticchie
+Adulti|Vacanze|Coda in autostrada a Ferragosto
+Adulti|Vacanze|Il volo è in ritardo
+Adulti|Vacanze|Le foto del tramonto
+Adulti|Vacanze|Un weekend alle terme
+Adulti|Proverbi|Chi dorme non piglia pesci
+Adulti|Proverbi|A caval donato non si guarda in bocca
+Adulti|Proverbi|Tanto va la gatta al lardo
+Adulti|Proverbi|Meglio tardi che mai
+Adulti|Proverbi|L'appetito vien mangiando
+Adulti|Proverbi|Chi trova un amico trova un tesoro
+Adulti|Proverbi|Rosso di sera bel tempo si spera
+Adulti|Proverbi|Non è tutto oro quello che luccica
+Adulti|Famiglia|Il pranzo della domenica dalla nonna
+Adulti|Famiglia|Chi ha preso il telecomando
+Adulti|Famiglia|Tutti a tavola che si fredda
+Adulti|Famiglia|Le chiavi di casa sparite di nuovo
+Bambini|Scuola|Il compito in classe a sorpresa
+Bambini|Scuola|La campanella dell'ultima ora
+Bambini|Scuola|Il cane mi ha mangiato il quaderno
+Adulti|Film e serie|Una serata al cinema con i popcorn
+Adulti|Film e serie|Il finale che nessuno si aspettava
+Adulti|Film e serie|Ancora un episodio e poi a letto
+Bambini|Compleanni|Spegnere tutte le candeline
+Bambini|Compleanni|Una fetta di torta al cioccolato
+Bambini|Compleanni|La festa a sorpresa è riuscita
+Adulti|Vacanze|L'ombrellone in prima fila
+Adulti|Vacanze|La valigia che non si chiude
+Adulti|Vacanze|Una gita in montagna con gli amici
+Adulti|Cucina|Spaghetti aglio olio e peperoncino
+Adulti|Cucina|La moka che borbotta sul fornello
+Bambini|Pokémon|Ash sogna di diventare un maestro
+Bambini|Pokémon|Misty ama i Pokémon d'acqua
+Bambini|Pokémon|Brock è il capopalestra di roccia
+Bambini|Pokémon|Jessie e James ci riprovano
+Bambini|Pokémon|Il Team Rocket vola via
+Bambini|Pokémon|Pikachu non ama la Poké Ball
+Bambini|Pokémon|Charmander diventa Charmeleon
+Bambini|Pokémon|Squirtle diventa Wartortle
+Bambini|Pokémon|Bulbasaur diventa Ivysaur
+Bambini|Pokémon|Pidgey vola tra gli alberi
+Bambini|Pokémon|Caterpie diventa Metapod
+Bambini|Pokémon|Butterfree sbatte le ali
+Bambini|Pokémon|Vulpix ha sei code
+Bambini|Pokémon|Ninetales ha nove code
+Bambini|Pokémon|Geodude sembra un sasso
+Bambini|Pokémon|Onix è un serpente di roccia
+Bambini|Pokémon|Gastly è un Pokémon spettro
+Bambini|Pokémon|Lapras nuota e porta in groppa
+Bambini|Pokémon|Ditto si trasforma in tutti
+Bambini|Pokémon|Togepi dentro il suo guscio
+Bambini|Pokémon|Piplup il pinguino blu
+Bambini|Pokémon|Greninja la rana ninja
+Bambini|Pokémon|Sylveon con i suoi fiocchi
+Bambini|Pokémon|Mew è piccolo e rosa
+Bambini|Pokémon|Il rifugio al Centro Pokémon
+Bambini|Pokémon|La Lega dei Campioni Pokémon
+Bambini|Pokémon|Catturare un Pokémon raro
+Bambini|Pokémon|Lo scambio tra due allenatori
+Bambini|Pokémon|Un uovo sta per schiudersi
+Bambini|Pokémon|La lotta tra due allenatori
+Bambini|Pokémon|Raichu è l'evoluzione di Pikachu
+Bambini|Pokémon|Dragonite vola sopra il mare
+Bambini|Cartoni animati|La slitta di Babbo Natale
+Bambini|Cartoni animati|Bing e il suo amico Flop
+Bambini|Cartoni animati|Pluto corre dietro a un osso
+Bambini|Cartoni animati|Pippo ride a crepapelle
+Bambini|Cartoni animati|La spada nella roccia
+Bambini|Cartoni animati|Il libro della giungla
+Bambini|Cartoni animati|Mowgli e l'orso Baloo
+Bambini|Cartoni animati|Gli Aristogatti suonano il jazz
+Bambini|Cartoni animati|La carica dei cento e uno
+Bambini|Cartoni animati|Lilli e il Vagabondo
+Bambini|Cartoni animati|Dumbo vola con le orecchie
+Bambini|Cartoni animati|Bambi scopre la neve
+Bambini|Cartoni animati|Peter Pan non vuole crescere
+Bambini|Cartoni animati|Trilli sparge polvere magica
+Bambini|Cartoni animati|Alice nel paese delle meraviglie
+Bambini|Cartoni animati|La Sirenetta canta nel mare
+Bambini|Cartoni animati|La Bella e la Bestia
+Bambini|Cartoni animati|Rapunzel e i suoi lunghi capelli
+Bambini|Cartoni animati|Vaiana naviga in mezzo al mare
+Bambini|Cartoni animati|Il pupazzo di neve Olaf
+Bambini|Cartoni animati|Saetta McQueen corre veloce
+Bambini|Cartoni animati|I Minions adorano le banane
+Bambini|Cartoni animati|Kung Fu Panda ama i ravioli
+Bambini|Cartoni animati|Lupin scappa da Zenigata
+Bambini|Cartoni animati|Lady Bug salva Parigi
+Bambini|Cartoni animati|Goku cerca le sfere del drago
+Bambini|Cartoni animati|Holly e Benji in mezzo al campo
+Bambini|Cartoni animati|L'Ape Maia vola nel prato
+Bambini|Cartoni animati|Barbapapà cambia forma
+Bambini|Cartoni animati|La Pimpa è una cagnolina a pois
+Bambini|Cartoni animati|Calimero è piccolo e nero
+Bambini|Cartoni animati|Gatto Silvestro e Titti
+Bambini|Cultura di base|L'Italia ha la forma di uno stivale
+Bambini|Cultura di base|Le stagioni sono quattro
+Bambini|Cultura di base|Il mare è salato
+Bambini|Cultura di base|La neve è fatta di cristalli
+Bambini|Cultura di base|Il quadrato ha quattro lati
+Bambini|Cultura di base|Una dozzina sono dodici
+Bambini|Cultura di base|Il semaforo rosso vuol dire stop
+Bambini|Cultura di base|Si attraversa sulle strisce
+Bambini|Cultura di base|I denti si lavano dopo i pasti
+Bambini|Cultura di base|La frutta fa bene alla salute
+Bambini|Cultura di base|Il pane si fa con la farina
+Bambini|Cultura di base|Il formaggio si fa con il latte
+Bambini|Cultura di base|La Sardegna è in mezzo al mare
+Bambini|Cultura di base|Le Alpi sono montagne altissime
+Bambini|Cultura di base|L'Etna si trova in Sicilia
+Bambini|Cultura di base|La bandiera verde bianca e rossa
+Bambini|Cultura di base|Il pianeta rosso si chiama Marte
+Bambini|Cultura di base|Giove è il pianeta più grande
+Bambini|Cultura di base|Il Sole è una stella
+Bambini|Cultura di base|I dinosauri sono estinti
+Bambini|Cultura di base|Il pinguino non sa volare
+Bambini|Cultura di base|La rana nasce girino
+Bambini|Cultura di base|Un'ora dura sessanta minuti
+Bambini|Cultura di base|La bussola indica il nord
+Bambini|Cultura di base|L'acqua bolle a cento gradi
+Bambini|Cultura di base|Il riciclo aiuta l'ambiente
+Bambini|Cultura di base|Gli alberi ci danno ossigeno
+Bambini|Cultura di base|Il ragno ha otto zampe
+Bambini|Cultura di base|La farfalla nasce dal bruco
+Bambini|Cultura di base|Febbraio è il mese più corto
+Bambini|Animali|Il gatto fa le fusa
+Bambini|Animali|Il cane scodinzola felice
+Bambini|Animali|L'elefante ha una lunga proboscide
+Bambini|Animali|La zebra ha le strisce
+Bambini|Animali|Il cammello vive nel deserto
+Bambini|Animali|Il canguro salta col suo cucciolo
+Bambini|Animali|Il koala dorme sull'albero
+Bambini|Animali|Il panda mangia il bambù
+Bambini|Animali|Il delfino salta tra le onde
+Bambini|Animali|La tartaruga va piano piano
+Bambini|Animali|Il gufo veglia di notte
+Bambini|Animali|La formica lavora tutta l'estate
+Bambini|Animali|Il riccio si chiude a palla
+Bambini|Animali|Lo scoiattolo nasconde le noci
+Bambini|Animali|La mucca pascola nel prato
+Bambini|Animali|Il gallo canta al mattino
+Bambini|Animali|Il camaleonte cambia colore
+Bambini|Animali|Il polpo ha otto braccia
+Bambini|Animali|L'aquila vola molto in alto
+Bambini|Animali|La volpe furba nel bosco
+Bambini|Animali|Il lupo ulula alla luna
+Bambini|Animali|La lumaca porta la sua casa
+Bambini|Animali|Il pipistrello dorme a testa in giù
+Bambini|Animali|L'orso va in letargo
+Bambini|Scuola|La ricreazione nel cortile
+Bambini|Scuola|Lo zaino pieno di libri
+Bambini|Scuola|La maestra scrive alla lavagna
+Bambini|Scuola|Temperare tutte le matite
+Bambini|Scuola|La gita con tutta la classe
+Bambini|Scuola|Alzare la mano per parlare
+Bambini|Scuola|Le tabelline a memoria
+Bambini|Scuola|Un disegno con i pennarelli
+Bambini|Scuola|La merenda nello zainetto
+Bambini|Scuola|Il primo giorno di scuola
+Bambini|Scuola|Le vacanze estive
+Bambini|Scuola|La pagella di fine anno
+Bambini|Scuola|Il dettato di italiano
+Bambini|Scuola|La colla e le forbici
+Bambini|Scuola|L'ora di ginnastica
+Bambini|Scuola|Il banco vicino alla finestra
+Bambini|Scuola|I compiti per casa
+Bambini|Compleanni|Scartare tutti i regali
+Bambini|Compleanni|Palloncini colorati ovunque
+Bambini|Compleanni|Tanti auguri a te
+Bambini|Compleanni|Gli invitati sono arrivati
+Bambini|Compleanni|Esprimi un desiderio
+Bambini|Compleanni|Una pioggia di coriandoli
+Bambini|Compleanni|La caccia al tesoro in giardino
+Bambini|Compleanni|Il gioco delle sedie
+Bambini|Compleanni|Patatine e succo di frutta
+Bambini|Compleanni|Il mago fa una magia
+Bambini|Compleanni|La pignatta piena di caramelle
+Bambini|Compleanni|Un biglietto pieno di disegni
+Adulti|Proverbi|Can che abbaia non morde
+Adulti|Proverbi|Chi va piano va sano e va lontano
+Adulti|Proverbi|Il mattino ha l'oro in bocca
+Adulti|Proverbi|L'unione fa la forza
+Adulti|Proverbi|Ride bene chi ride ultimo
+Adulti|Proverbi|Chi la fa l'aspetti
+Adulti|Proverbi|Paese che vai usanza che trovi
+Adulti|Proverbi|L'abito non fa il monaco
+Adulti|Proverbi|Tra il dire e il fare c'è il mare
+Adulti|Proverbi|Una rondine non fa primavera
+Adulti|Proverbi|Meglio un uovo oggi
+Adulti|Proverbi|Chi semina vento raccoglie tempesta
+Adulti|Proverbi|A buon intenditor poche parole
+Adulti|Proverbi|Le bugie hanno le gambe corte
+Adulti|Proverbi|Il lupo perde il pelo ma non il vizio
+Adulti|Proverbi|Quando il gatto non c'è i topi ballano
+Adulti|Proverbi|Moglie e buoi dei paesi tuoi
+Adulti|Proverbi|Non dire gatto se non l'hai nel sacco
+Adulti|Proverbi|Occhio non vede cuore non duole
+Adulti|Proverbi|Sbagliando s'impara
+Adulti|Proverbi|Volere è potere
+Adulti|Proverbi|Anno nuovo vita nuova
+Adulti|Proverbi|Chi fa da sé fa per tre
+Adulti|Proverbi|Ogni lasciata è persa
+Adulti|Proverbi|Tutte le strade portano a Roma
+Adulti|Proverbi|Gallina vecchia fa buon brodo
+Adulti|Proverbi|La notte porta consiglio
+Adulti|Cultura generale|Leonardo dipinse l'Ultima Cena
+Adulti|Cultura generale|Manzoni scrisse I Promessi Sposi
+Adulti|Cultura generale|Il David di Michelangelo
+Adulti|Cultura generale|La Scala è un teatro di Milano
+Adulti|Cultura generale|Verdi compose l'Aida
+Adulti|Cultura generale|La Primavera di Botticelli
+Adulti|Cultura generale|L'Arena di Verona
+Adulti|Cultura generale|Gli scavi di Pompei
+Adulti|Cultura generale|Il Canal Grande di Venezia
+Adulti|Cultura generale|La Mole Antonelliana di Torino
+Adulti|Cultura generale|Il Palio di Siena
+Adulti|Cultura generale|Armstrong camminò sulla Luna
+Adulti|Cultura generale|Fleming scoprì la penicillina
+Adulti|Cultura generale|La teoria della relatività
+Adulti|Cultura generale|La caduta del muro di Berlino
+Adulti|Cultura generale|Il Partenone di Atene
+Adulti|Cultura generale|La Statua della Libertà
+Adulti|Cultura generale|Il Big Ben di Londra
+Adulti|Cultura generale|Il Rio delle Amazzoni
+Adulti|Cultura generale|L'Everest è la vetta più alta
+Adulti|Cultura generale|La capitale dell'Australia è Canberra
+Adulti|Cultura generale|Il Giappone terra del Sol Levante
+Adulti|Cultura generale|Marco Polo arrivò in Cina
+Adulti|Cultura generale|Gutenberg e la stampa
+Adulti|Cultura generale|I trulli di Alberobello
+Adulti|Cultura generale|I Sassi di Matera
+Adulti|Cultura generale|La Reggia di Caserta
+Adulti|Cultura generale|La Valle dei Templi
+Adulti|Film e serie|Il colpo di scena finale
+Adulti|Film e serie|Una commedia tutta da ridere
+Adulti|Film e serie|Luci spente e telefono muto
+Adulti|Film e serie|La sigla che salti sempre
+Adulti|Film e serie|Un classico in bianco e nero
+Adulti|Film e serie|Il cattivo ha sempre un piano
+Adulti|Film e serie|L'ultima puntata della stagione
+Adulti|Film e serie|Scegliere il film per un'ora
+Adulti|Film e serie|Addormentarsi a metà film
+Adulti|Film e serie|Il bacio sotto la pioggia
+Adulti|Film e serie|Un inseguimento mozzafiato
+Adulti|Film e serie|L'attore protagonista
+Adulti|Film e serie|La notte degli Oscar
+Adulti|Film e serie|Il regista grida azione
+Adulti|Film e serie|Sottotitoli troppo piccoli
+Adulti|Famiglia|Chi ha finito la carta igienica
+Adulti|Famiglia|La lavatrice da stendere
+Adulti|Famiglia|Il bagno sempre occupato
+Adulti|Famiglia|La suocera a pranzo
+Adulti|Famiglia|Le foto dell'album di nozze
+Adulti|Famiglia|La partita a tombola
+Adulti|Famiglia|Spegni la luce quando esci
+Adulti|Famiglia|Hai preso il maglione
+Adulti|Famiglia|La lista della spesa dimenticata
+Adulti|Famiglia|Il cugino che arriva in ritardo
+Adulti|Famiglia|La pennichella dopo pranzo
+Adulti|Famiglia|Chi lava i piatti stasera
+Adulti|Famiglia|Il gruppo di famiglia che squilla
+Adulti|Famiglia|Le ciabatte del nonno
+Adulti|Famiglia|Una tavolata di venti persone
+Adulti|Famiglia|Il caffè delle tre
+Adulti|Famiglia|Ai miei tempi era diverso
+Adulti|Cucina|La pizza margherita fumante
+Adulti|Cucina|Le lasagne al forno della nonna
+Adulti|Cucina|Il risotto alla milanese
+Adulti|Cucina|La parmigiana di melanzane
+Adulti|Cucina|Il pesto alla genovese
+Adulti|Cucina|Gli gnocchi del giovedì
+Adulti|Cucina|La pasta al dente
+Adulti|Cucina|Un calice di vino rosso
+Adulti|Cucina|La scarpetta nel sugo
+Adulti|Cucina|Il lievito madre da rinfrescare
+Adulti|Cucina|Cannoli siciliani alla ricotta
+Adulti|Cucina|La polenta con il ragù
+Adulti|Cucina|Il panettone o il pandoro
+Adulti|Cucina|Una grigliata tra amici
+Adulti|Cucina|La frittata di cipolle
+Adulti|Cucina|I tortellini in brodo
+Adulti|Cucina|Il fritto misto di pesce
+Adulti|Cucina|L'amaro di fine pasto
+Adulti|Cucina|Il sale q b
+Adulti|Vacanze|Il passaporto scaduto
+Adulti|Vacanze|Il bagaglio smarrito
+Adulti|Vacanze|La crema solare dimenticata
+Adulti|Vacanze|Un tuffo dalla scogliera
+Adulti|Vacanze|La cartolina dal mare
+Adulti|Vacanze|Il treno in partenza
+Adulti|Vacanze|La tenda sotto le stelle
+Adulti|Vacanze|Una crociera nel Mediterraneo
+Adulti|Vacanze|Il rientro dalle ferie
+Adulti|Vacanze|La sveglia disattivata
+Adulti|Vacanze|Il castello di sabbia
+Adulti|Vacanze|Una settimana bianca
+Adulti|Vacanze|La prenotazione dell'albergo
+Adulti|Vacanze|Il navigatore sbaglia strada
+Adulti|Vacanze|Un gelato sul lungomare
+Adulti|Vacanze|Le zanzare in campeggio
+Adulti|Vacanze|La fila agli imbarchi`;
+const DEF_WH=`100
+500
+200
+PASSA
+300
+700
+PENITENZA: canta un ritornello
+400
+1000
+BANCAROTTA
+250
+600
+JOLLY
+350
+PASSA
+800
+PENITENZA: imita un animale
+450
+2000
+150`;
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('giostra-'+k))??d}catch(e){return d}};
+const set=(k,v)=>{try{localStorage.setItem('giostra-'+k,JSON.stringify(v))}catch(e){}};
+const oldPh=get('ph2',get('ph',null));let phText=get('ph3',oldPh?DEF_PH+'\n'+oldPh:DEF_PH),whText=get('wh',DEF_WH),phrases,slices,sound=true,ac;
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const VOW='AEIOU',ABC='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function layout(t){const rows=[''];for(const w of t.toUpperCase().split(/\s+/).filter(Boolean)){if(w.length>14)return null;const r=rows[rows.length-1];if(!r)rows[rows.length-1]=w;else if(r.length+1+w.length<=14)rows[rows.length-1]=r+' '+w;else rows.push(w)}return rows.length<=4?rows:null}
+function parsePh(t){const seenT=new Set();return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const x=l.split('|').map(v=>v.trim());const a=/^bambini$/i.test(x[0])?'Bambini':'Adulti';if(/^(bambini|adulti)$/i.test(x[0]))x.shift();return{a,c:x[0],t:x.slice(1).join('|')}}).filter(p=>!seenT.has(p.a+p.t)&&seenT.add(p.a+p.t))}
+const aud=()=>$('aud').value;
+function fillCats(){$('fcat').innerHTML='';for(const c of['Tutti i temi',...new Set(phrases.filter(p=>p.a===aud()).map(p=>p.c))])$('fcat').add(new Option(c))}
+function parseWh(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const u=l.toUpperCase();if(/^\d+$/.test(l)&&+l>0)return{k:'n',v:+l,s:l};if(u==='PASSA'||u==='BANCAROTTA'||u==='JOLLY')return{k:u,s:u};if(u.startsWith('PENITENZA:'))return{k:'PEN',s:'PENITENZA',x:l.slice(10).trim()};return null})}
+function load(){phrases=parsePh(phText).filter(p=>p.t&&layout(p.t));slices=parseWh(whText).filter(Boolean);fillCats();drawWheel()}
+function beep(f,d=.12,w='triangle',at=0){if(!sound)return;try{ac||=new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain(),s=ac.currentTime+at;o.type=w;o.frequency.value=f;g.gain.setValueAtTime(.15,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g).connect(ac.destination);o.start(s);o.stop(s+d)}catch(e){}}
+const win=()=>[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',i*.12));
+const bad=()=>beep(140,.5,'sawtooth');
+// ruota
+let angle=0;
+function drawWheel(){const g=$('wheel').getContext('2d'),n=slices.length,a=2*Math.PI/n,col=['#e8505b','#f9a03f','#ffd93d','#4cc38a','#3fa7d6','#7b61c9','#e86aa6'];g.clearRect(0,0,800,800);g.save();g.translate(400,400);g.rotate(angle);slices.forEach((s,i)=>{g.beginPath();g.moveTo(0,0);g.arc(0,0,394,i*a,(i+1)*a);g.fillStyle=s.k==='BANCAROTTA'?'#111':s.k==='PASSA'?'#fff':s.k==='JOLLY'?'#00e0c6':col[i%col.length];g.fill();g.strokeStyle='#10163a';g.lineWidth=3;g.stroke();g.save();g.rotate((i+.5)*a);g.textAlign='right';g.textBaseline='middle';g.fillStyle=s.k==='BANCAROTTA'?'#fff':'#111';g.font=`800 ${s.s.length>5?27:40}px system-ui`;g.fillText(s.s,376,0);g.restore()});g.beginPath();g.arc(0,0,60,0,7);g.fillStyle='#10163a';g.fill();g.restore()}
+const under=()=>{const a=2*Math.PI/slices.length,x=((-Math.PI/2-angle)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);return Math.floor(x/a)%slices.length};
+let zt;
+function spinWheel(done,pw){const from=angle,to=angle+Math.PI*2*(pw==null?4+Math.random()*3:1.5+5*pw+Math.random()),dur=pw==null?3800:2200+3000*pw,t0=performance.now();clearTimeout(zt);$('res').textContent='';if(document.body.classList.contains('show'))$('wbox').classList.add('zoom');const end=x=>{$('res').textContent=x.s;zt=setTimeout(()=>$('wbox').classList.remove('zoom'),1800);done(x)};let last=under();(function f(t){const p=Math.min(1,Math.max(0,(t-t0)/dur));angle=from+(to-from)*(1-(1-p)**3);drawWheel();if(under()!==last){last=under();beep(900,.03,'square')}p<1?requestAnimationFrame(f):end(slices[under()])})(t0)}
+// tabellone
+let cur=null,open=new Set();
+function drawBoard(fresh=[]){const rows=cur?layout(cur.t):[],off=Math.floor((4-rows.length)/2);let h='';for(let r=0;r<4;r++){const s=rows[r-off]||'',p=Math.floor((14-s.length)/2);for(let c=0;c<14;c++){const ch=s[c-p];if(!ch||ch===' '){h+='<div class="t"></div>';continue}const L=norm(ch),let_=ABC.includes(L),show=!let_||open.has(r+','+c)||open.has(L);h+=`<div class="t ${show?(fresh.includes(L)||fresh.includes(r+','+c)?'o':'l'):'l'}">${show?ch.replace(/[&<>]/g,''):''}</div>`}}$('board').innerHTML=h}
+const count=L=>[...norm(cur.t)].filter(c=>c===L).length;
+const allOpen=()=>[...$('board').querySelectorAll('.t.l:empty')].length===0;
+// partita
+let P=[0,1,2,3].map(i=>({n:'Giocatore '+(i+1),tot:0,r:0,j:0})),turn=0,st='idle',val=0,used=new Set(),timer,buzzed,locked=new Set(),picks,seen=new Set();
+const np=()=>+$('np').value;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+const say=t=>{$('msg').textContent=t;sync()};
+const conns=new Set();let syncing=0;
+function sync(){if(syncing||!conns.size)return;syncing=1;setTimeout(()=>{syncing=0;const d={msg:$('msg').textContent,cat:$('cat').textContent,keys:[...$('keys').children].filter(b=>!b.disabled).map(b=>b.textContent),b:{new:!$('new').disabled,spin:st==='turn',solve:!$('solve').disabled,next:!$('next').disabled,yes:st==='solving',no:st==='solving'},buzz:st==='slow'?P.slice(0,np()).map((p,i)=>({i,n:p.n,off:locked.has(i)})):[]};conns.forEach(c=>c.send(d))},30)}
+function ui(){$('spin').disabled=st!=='turn';$('solve').disabled=!['turn','letter','final'].includes(st);$('next').disabled=!['turn','letter'].includes(st);$('judge').classList.toggle('hide',st!=='solving');$('voice').classList.toggle('hide',st!=='solving'||!SR);if(st!=='solving'){rec?.abort();rec=null;$('heard').textContent=''}$('wbox').classList.toggle('tap',$('tap').checked&&st==='turn');$('new').disabled=$('np').disabled=$('aud').disabled=st==='spin';document.querySelectorAll('[data-go]').forEach(b=>b.disabled=st==='spin');
+[...$('keys').children].forEach(b=>{const L=b.textContent,v=VOW.includes(L);b.classList.toggle('u',used.has(L));let ok=!used.has(L);if(st==='letter')ok&&=!v;else if(st==='turn')ok&&=v&&P[turn].r>=500;else if(st==='pick')ok&&=v?picks.v>0:picks.c>0;else ok=false;b.disabled=!ok});
+$('players').innerHTML='';P.slice(0,np()).forEach((p,i)=>{const d=document.createElement('div');d.className='p'+(i===turn&&st!=='idle'&&$('type').value!=='slow'?' on':'');d.innerHTML=`<input aria-label="Nome"><b>${p.tot}</b><span>manche: ${p.r}${p.j?' · jolly: '+p.j:''}</span>`;const n=d.firstChild;n.value=p.n;n.onchange=()=>{p.n=n.value||'Giocatore '+(i+1);ui()};$('players').append(d)});
+const bz=$('buzz');bz.classList.toggle('hide',st!=='slow');bz.innerHTML='';if(st==='slow')P.slice(0,np()).forEach((p,i)=>{const b=document.createElement('button');b.textContent=`${i+1} · ${p.n}`;b.disabled=locked.has(i);b.onclick=()=>buzz(i);bz.append(b)});
+set('game',{P,np:$('np').value});sync()}
+function stop(){clearInterval(timer)}
+function pass(msg){const p=P[turn];turn=(turn+1)%np();st='turn';say(`${msg} Tocca a ${P[turn].n}.`);ui()}
+function start(){stop();const c=$('fcat').value;let pool=phrases.filter(p=>p.a===aud()&&($('fcat').selectedIndex===0||p.c===c));if(!pool.length)return say('Nessuna frase: aggiungine nell’editor.');let free=pool.filter(p=>!seen.has(p.t));if(!free.length){pool.forEach(p=>seen.delete(p.t));free=pool}cur=free[Math.random()*free.length|0];seen.add(cur.t);open=new Set();used=new Set();locked=new Set();P.forEach(p=>p.r=0);$('cat').textContent=cur.c;$('peek').textContent='';drawBoard();const t=$('type').value;
+if(t==='slow'){st='slow';say('Le lettere compaiono piano. Prenotatevi con i tasti 1, 2, 3, 4.');ui();reveal()}
+else if(t==='final'){st='spin';say(`Giro finale di ${P[turn].n}: la ruota decide il premio.`);ui();finalSpin()}
+else{st='turn';say(`Tocca a ${P[turn].n}: gira la ruota (una vocale costa 500).`);ui()}}
+function hidden(){const out=[];const rows=layout(cur.t),off=Math.floor((4-rows.length)/2);rows.forEach((s,i)=>{const p=Math.floor((14-s.length)/2);[...s].forEach((ch,c)=>{const k=(i+off)+','+(c+p);if(ABC.includes(norm(ch))&&!open.has(k))out.push(k)})});return out}
+function reveal(){stop();timer=setInterval(()=>{const h=hidden();if(!h.length){stop();st='idle';say('Nessuno ha indovinato.');return ui()}const k=h[Math.random()*h.length|0];open.add(k);drawBoard([k]);beep(660,.08)},1100)}
+function buzz(i){if(st!=='slow'||locked.has(i))return;stop();buzzed=i;turn=i;st='solving';beep(440,.3,'square');say(`${P[i].n} si è prenotato: di’ la soluzione!`);ui()}
+function finalSpin(){spinWheel(function r(s){if(s.k!=='n')return finalSpin();val=s.v*5;used=new Set('RSTLNE');used.forEach(L=>open.add(L));drawBoard([...used]);picks={c:3,v:1};st='pick';say(`In palio ${val}. R S T L N E sono già date: scegli 3 consonanti e 1 vocale.`);ui()})}
+function countdown(){st='final';let s=20;const tick=()=>{say(`${P[turn].n}: ${s} secondi! Di’ la soluzione e premi «Do la soluzione».`);beep(s<6?880:520,.06)};tick();ui();stop();timer=setInterval(()=>{if(--s<=0){stop();st='idle';bad();say(`Tempo scaduto. La frase era: ${cur.t}`);open=new Set(ABC);drawBoard();ui()}else tick()},1000)}
+function letter(L){const b=[...$('keys').children].find(b=>b.textContent===L);if(!b||b.disabled)return;const n=count(L),p=P[turn];used.add(L);
+if(st==='pick'){VOW.includes(L)?picks.v--:picks.c--;open.add(L);drawBoard([L]);beep(n?880:200);if(!picks.c&&!picks.v)return countdown();say(`Ancora ${picks.c} consonanti e ${picks.v} vocali.`);return ui()}
+if(st==='turn')p.r-=500;
+if(!n){bad();return pass(`Nessuna ${L}.`)}
+if(!VOW.includes(L))p.r+=val*n;open.add(L);drawBoard([L]);for(let i=0;i<n;i++)beep(880,.2,'sine',i*.18);st='turn';say(`${n} × ${L}! ${p.n} può girare, comprare una vocale o risolvere.`);ui()}
+function result(ok){const p=P[turn],t=$('type').value;
+if(ok){stop();const prize=t==='final'?val:t==='slow'?1000:Math.max(p.r,500);p.tot+=prize;P.forEach(x=>x.r=0);open=new Set(ABC);drawBoard([...ABC]);st='idle';win();say(`Esatto! ${p.n} vince ${prize}.`);return ui()}
+bad();if(t==='slow'){locked.add(turn);if(locked.size>=np()){st='idle';open=new Set(ABC);drawBoard();say('Tutti fuori!');return ui()}st='slow';say('Sbagliato, si riparte.');ui();reveal()}else if(t==='final'){stop();st='idle';open=new Set(ABC);drawBoard();say(`Peccato! La frase era: ${cur.t}`);ui()}else pass('Soluzione sbagliata.')}
+function spin(pw){if(st!=='turn')return;st='spin';say('…');ui();spinWheel(s=>{const p=P[turn];
+if(s.k==='n'){val=s.v;st='letter';say(`${s.v} a lettera: chiama una consonante.`);return ui()}
+if(s.k==='JOLLY'){p.j++;st='turn';win();say('Jolly! Ti salva da Passa o Bancarotta. Gira ancora.');return ui()}
+if(s.k==='PEN'){bad();return pass(`Penitenza per ${p.n}: ${s.x}.`)}
+bad();if(p.j){p.j--;st='turn';say(`${s.k}, ma ${p.n} usa il jolly e tiene il turno.`);return ui()}
+if(s.k==='BANCAROTTA'){p.r=0;return pass('Bancarotta!')}pass('Passa il turno.')},pw)}
+const isTv=()=>document.body.classList.contains('show');
+let held=0,raf;
+function charge(){if(st!=='turn'||held)return;held=performance.now();$('power').classList.remove('hide');(function f(){if(!held)return;$('power').firstChild.style.width=Math.min(100,(performance.now()-held)/20)+'%';raf=requestAnimationFrame(f)})()}
+function release(){if(!held)return;const p=Math.min(1,(performance.now()-held)/2000);held=0;cancelAnimationFrame(raf);$('power').classList.add('hide');spin(p)}
+$('spin').onclick=e=>{if(!isTv())spin()};
+$('spin').onpointerdown=()=>{if(isTv())charge()};$('spin').onpointerup=$('spin').onpointercancel=release;
+addEventListener('keyup',e=>{if(e.code==='Space'&&isTv()){e.preventDefault();release()}});
+function tv(on){document.body.classList.toggle('show',on);if(on){go('game');try{document.documentElement.requestFullscreen()?.catch(()=>{})}catch(e){}}else $('wbox').classList.remove('zoom')}
+$('tv').onclick=e=>{e.target.blur();tv(true)};$('exit').onclick=()=>tv(false);
+$('tvnew').onclick=e=>{e.target.blur();if(!$('new').disabled)start()};
+addEventListener('keydown',e=>{if(e.key==='Escape')tv(false)});
+$('solve').onclick=()=>{if(!['turn','letter','final'].includes(st))return;if(st==='final')stop();st='solving';say(`${P[turn].n}, di’ la frase ad alta voce.`);ui()};
+$('mic').onclick=()=>{if(st!=='solving')return;rec?.abort();const r=rec=new SR();r.lang='it-IT';r.maxAlternatives=5;r.interimResults=false;
+r.onresult=e=>{if(rec!==r||st!=='solving')return;const alt=[...e.results[0]].map(a=>a.transcript);if(alt.some(a=>key(a)===key(cur.t)))return result(true);$('heard').textContent=`Ho sentito: «${alt[0]}». Se avete detto giusto, premete «Corretta».`;beep(300,.3)};
+r.onerror=e=>{if(rec===r&&e.error!=='aborted')$('heard').textContent=/not-allowed|service|capture/.test(e.error)?'Microfono non disponibile qui: giudicate con i pulsanti.':'Non ho sentito bene: riprova o usa i pulsanti.'};
+$('heard').textContent='Ti ascolto…';try{r.start()}catch(e){$('heard').textContent='Microfono non disponibile: usate i pulsanti.'}};
+$('wbox').onclick=()=>{if($('tap').checked)$('spin').click()};
+$('tap').checked=get('tap',true);$('tap').onchange=()=>{set('tap',$('tap').checked);ui()};
+$('next').onclick=()=>pass('Turno passato.');
+$('yes').onclick=()=>result(true);$('no').onclick=()=>result(false);
+$('see').onpointerdown=()=>$('peek').textContent=cur.t;
+$('see').onpointerup=$('see').onpointerleave=()=>$('peek').textContent='';
+$('new').onclick=start;
+$('reset').onclick=()=>{P.forEach(p=>p.tot=p.r=p.j=0);ui()};
+$('np').onchange=$('type').onchange=()=>{stop();st='idle';turn=0;say('Premi «Nuova manche».');ui()};
+for(const L of ABC){const b=document.createElement('button');b.textContent=L;if(VOW.includes(L))b.className='v';b.onclick=()=>letter(L);$('keys').append(b)}
+addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select')||$('game').classList.contains('hide')||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();if(isTv()){if(!e.repeat)charge()}else spin()}else if(st==='slow'&&+e.key>=1&&+e.key<=np())buzz(e.key-1);else if(/^[a-z]$/i.test(e.key))letter(e.key.toUpperCase())});
+// sfida del giorno
+let dt0,dint,rint;
+const day=()=>new Date().toLocaleDateString('sv');
+const key=s=>norm(s).replace(/[^A-Z]/g,'');
+function dstop(){clearInterval(dint);clearInterval(rint);$('dans').disabled=$('dok').disabled=true}
+function best(){const b=get('best',{})[day()+aud()];$('dbest').textContent=b?`Miglior tempo di oggi: ${b.toFixed(1)} s`:''}
+$('dgo').onclick=()=>{dstop();stop();st='idle';const list=parsePh(DEF_PH).filter(p=>p.a===aud());cur=list[Math.floor(Date.parse(day())/864e5)%list.length];open=new Set();$('cat').textContent=cur.c;drawBoard();$('dans').disabled=$('dok').disabled=false;$('dans').value='';$('dans').focus();dt0=Date.now();$('dmsg').textContent='Indovina!';dint=setInterval(()=>$('dt').textContent=((Date.now()-dt0)/1000).toFixed(1).replace('.',',')+' s',100);rint=setInterval(()=>{const h=hidden();if(h.length>1){const k=h[Math.random()*h.length|0];open.add(k);drawBoard([k])}},1800)};
+$('dok').onclick=()=>{if(key($('dans').value)!==key(cur.t)){bad();$('dmsg').textContent='Non ancora, riprova.';return}const s=(Date.now()-dt0)/1000,b=get('best',{});dstop();win();b[day()+aud()]=Math.min(s,b[day()+aud()]??1e9);set('best',b);open=new Set(ABC);drawBoard([...ABC]);$('dmsg').textContent=`Risolta in ${s.toFixed(1)} secondi!`;best()};
+$('dans').onkeydown=e=>{if(e.key==='Enter')$('dok').click()};
+// navigazione ed editor
+function go(v){stop();dstop();st='idle';cur=null;open=new Set();['game','daily','edit'].forEach(x=>$(x).classList.toggle('hide',x!==v));$('play').classList.toggle('hide',v==='edit');$('cat').textContent=v==='game'?'Premi «Nuova manche»':v==='daily'?'Sfida del giorno':'';drawBoard();if(v==='edit'){$('eph').value=phText;$('ewh').value=whText;$('emsg').textContent=''}if(v==='daily')best();if(v==='game'){say('Premi «Nuova manche».');ui()}}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('save').onclick=()=>{const ph=parsePh($('eph').value),badP=ph.filter(p=>!p.t||!layout(p.t)),w=parseWh($('ewh').value);if(!ph.length||badP.length)return $('emsg').textContent='Frase da correggere: '+(badP[0]?.t||badP[0]?.c||'nessuna frase');if(w.length<4||w.includes(null)||!w.some(s=>s&&s.k==='n'))return $('emsg').textContent='Controlla gli spicchi (almeno 4, con un numero).';phText=$('eph').value;whText=$('ewh').value;set('ph3',phText);set('wh',whText);load();$('emsg').textContent='Salvato.'};
+$('def').onclick=()=>{$('eph').value=DEF_PH;$('ewh').value=DEF_WH;$('emsg').textContent='Premi Salva per confermare.'};
+$('aud').value=get('aud','Bambini');$('aud').onchange=()=>{set('aud',aud());fillCats();go(['game','daily','edit'].find(x=>!$(x).classList.contains('hide')))};
+$('snd').onclick=()=>{sound=!sound;$('snd').textContent='Suoni: '+(sound?'sì':'no')};
+$('fs').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()?.catch(()=>{})}catch(e){}};
+const saved=get('game');if(saved){P=saved.P;$('np').value=saved.np}
+load();drawBoard();ui();
+
+// telefono
+const LIB='https://cdnjs.cloudflare.com/ajax/libs/';
+const lib=u=>new Promise((ok,ko)=>{const t=document.createElement('script');t.src=LIB+u;t.onload=ok;t.onerror=ko;document.head.append(t)});
+const PEER='peerjs/1.5.4/peerjs.min.js';
+let host=null;
+const online=()=>/^https?:$/.test(location.protocol)&&!/claude|anthropic/i.test(location.hostname);
+$('qrx').onclick=()=>$('qr').classList.add('hide');
+$('phone').onclick=async()=>{$('qr').classList.remove('hide');if(!online()){$('qrmsg').textContent='Il telecomando funziona quando il gioco è caricato online, per esempio su GitHub Pages.';return}if(host)return;$('qrmsg').textContent='Preparo il collegamento…';
+try{await lib(PEER);await lib('qrcodejs/1.0.0/qrcode.min.js')}catch(e){$('qrmsg').textContent='Collegamento non riuscito: controlla internet.';return}
+const code=Math.random().toString(36).slice(2,8).toUpperCase();host=new Peer('giostra-'+code);
+host.on('open',()=>{const u=location.href.split('#')[0]+'#tel='+code;$('qrimg').innerHTML='';new QRCode($('qrimg'),{text:u,width:240,height:240});$('qrmsg').textContent='Inquadra il codice con la fotocamera. '+u});
+host.on('error',()=>{$('qrmsg').textContent='Collegamento non riuscito. Chiudi e riprova.';host.destroy();host=null});
+host.on('connection',c=>{c.on('open',()=>{conns.add(c);document.body.classList.add('remote');$('qr').classList.add('hide');sync()});
+c.on('close',()=>{conns.delete(c);if(!conns.size)document.body.classList.remove('remote')});
+c.on('data',m=>{if(!m)return;if(m.c==='spin')spin(Math.max(0,Math.min(1,+m.p||0)));else if(m.c==='key')letter(m.L);else if(m.c==='buzz')buzz(m.i);else if(m.c==='peek')c.send({peek:cur?cur.t:''});else if(['new','solve','next','yes','no'].includes(m.c)&&!$(m.c).disabled&&(!['yes','no'].includes(m.c)||st==='solving'))$(m.c).click()})})};
+// pagina sul telefono
+async function remote(code){for(const e of document.body.children)if(e.tagName!=='STYLE')e.style.display='none';document.body.insertAdjacentHTML('beforeend','<div id="pad"><p id="pst">Mi collego…</p><h3 id="pcat"></h3><p id="pmsg"></p><button id="pspin" class="main" disabled>Tieni premuto e lascia per girare</button><div id="pbar"><i></i></div><div id="pbuzz"></div><div id="pkeys"></div><div id="pbtn"></div><button id="psee">Tieni premuto: soluzione (conduttore)</button><p id="ppeek"></p></div>');
+let c,h=0,r;const send=m=>c?.open&&c.send(m);const btns={};
+for(const [k,t] of [['new','Nuova manche'],['solve','Do la soluzione'],['next','Passa turno'],['yes','Corretta'],['no','Sbagliata']]){const b=btns[k]=document.createElement('button');b.textContent=t;b.disabled=true;b.onclick=()=>send({c:k});$('pbtn').append(b)}
+for(const L of ABC){const b=document.createElement('button');b.textContent=L;b.disabled=true;b.onclick=()=>send({c:'key',L});$('pkeys').append(b)}
+const sp=$('pspin'),bar=$('pbar').firstChild,stopC=()=>{h=0;cancelAnimationFrame(r);bar.style.width=0};
+sp.onpointerdown=e=>{e.preventDefault();sp.setPointerCapture(e.pointerId);h=performance.now();(function f(){if(!h)return;bar.style.width=Math.min(100,(performance.now()-h)/20)+'%';r=requestAnimationFrame(f)})()};
+sp.onpointerup=()=>{if(!h)return;const p=Math.min(1,(performance.now()-h)/2000);stopC();send({c:'spin',p});navigator.vibrate?.(60)};
+sp.onpointercancel=stopC;sp.oncontextmenu=e=>e.preventDefault();
+$('psee').onpointerdown=()=>send({c:'peek'});$('psee').onpointerup=$('psee').onpointerleave=$('psee').onpointercancel=()=>setTimeout(()=>$('ppeek').textContent='',200);
+const lost=()=>$('pst').textContent='Collegamento perso: ricarica la pagina o inquadra di nuovo il codice.';
+try{await lib(PEER)}catch(e){return lost()}
+const me=new Peer();me.on('error',lost);me.on('open',()=>{c=me.connect('giostra-'+code);c.on('open',()=>$('pst').textContent='Collegato');c.on('close',lost);
+c.on('data',d=>{if('peek'in d){$('ppeek').textContent=d.peek;return}$('pmsg').textContent=d.msg;$('pcat').textContent=d.cat;sp.disabled=!d.b.spin;for(const k in btns)btns[k].disabled=!d.b[k];for(const b of $('pkeys').children)b.disabled=!d.keys.includes(b.textContent);$('pbuzz').innerHTML='';for(const z of d.buzz){const b=document.createElement('button');b.textContent='🔔 '+z.n;b.disabled=z.off;b.onclick=()=>send({c:'buzz',i:z.i});$('pbuzz').append(b)}})})}
+if(location.hash.startsWith('#tel='))remote(location.hash.slice(5));
+</script>
+</body>
+</html>
